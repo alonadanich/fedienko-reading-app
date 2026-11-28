@@ -67,6 +67,7 @@
 ## Встановлення та запуск
 
 1. Клонуйте репозиторій та встановіть залежності (підтримується Python 3.10 – 3.14):
+
 ```bash
 git clone [https://github.com/alonadanich/fedienko-reading-app.git](https://github.com/alonadanich/fedienko-reading-app.git)
 cd fedienko-reading-app

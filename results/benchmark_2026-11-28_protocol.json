@@ -1,0 +1,54 @@
+{
+  "scope": "MLP heads only; cached acoustic features; no Wav2Vec or CTC",
+  "backend": "torch",
+  "keras": "3.15.1",
+  "torch": "2.15.0+cpu",
+  "threads": 4,
+  "threadpools": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 4,
+      "prefix": "libscipy_openblas",
+      "version": "0.3.34.106.0",
+      "threading_layer": "pthreads",
+      "architecture": "Haswell"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 4,
+      "prefix": "libiomp",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libiomp",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 4,
+      "prefix": "vcomp",
+      "version": null
+    },
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 4,
+      "prefix": "libscipy_openblas",
+      "version": "0.3.31.dev",
+      "threading_layer": "pthreads",
+      "architecture": "Haswell"
+    }
+  ],
+  "seed": 42,
+  "load": "warm process and OS cache; model, scaler if separate, encoder; no framework imports",
+  "predict": "batch size 1; scaler for PKL; keras.predict for Keras; warm-up excluded",
+  "equivalence": "all cached vectors; batch 128; not independent test accuracy",
+  "size": "serialized head components including label encoder; excludes backbone",
+  "publication_note": "Absolute local library paths omitted; numeric results unchanged."
+}

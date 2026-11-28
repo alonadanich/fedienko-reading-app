@@ -1,0 +1,74 @@
+{
+  "status": "complete",
+  "source_sha256": "789fe0b52d3f47f018a5ef72513f3c2056b77c5f6a691d46d9e09fcf32de485f",
+  "model_id": "anton-l/wav2vec2-large-xlsr-53-ukrainian",
+  "sklearn": "1.9.1",
+  "torch": "2.15.0+cpu",
+  "transformers": "5.22.1",
+  "threads": 4,
+  "config": {
+    "singles": {
+      "tier": "letters",
+      "layer": 8,
+      "dim": 1024,
+      "classes": 10,
+      "n": 910,
+      "params": {
+        "hidden_layer_sizes": [
+          256
+        ],
+        "activation": "relu",
+        "alpha": 0.0001,
+        "max_iter": 300,
+        "early_stopping": false,
+        "random_state": 42,
+        "solver": "adam"
+      }
+    },
+    "pairs": {
+      "tier": "syllables",
+      "layer": 12,
+      "dim": 3072,
+      "classes": 53,
+      "n": 4818,
+      "params": {
+        "hidden_layer_sizes": [
+          512,
+          256,
+          128
+        ],
+        "activation": "tanh",
+        "alpha": 0.1,
+        "max_iter": 400,
+        "early_stopping": true,
+        "validation_fraction": 0.1,
+        "random_state": 42,
+        "solver": "adam"
+      }
+    }
+  },
+  "runtime_thresholds": {
+    "letters": 8.0,
+    "syllables": 8.0
+  },
+  "aliases": {
+    "уа": [
+      "ва",
+      "ла"
+    ],
+    "ао": [
+      "ал",
+      "ау"
+    ],
+    "ау": [
+      "ал",
+      "ао"
+    ]
+  },
+  "test": "Only *_orig.wav, all known same-category targets, strict exact label ground truth",
+  "train": "Existing features_layers_cache.pkl, fixed MLP hyperparameters, StandardScaler fit inside each fold",
+  "cv": "GroupKFold(5) on cached groups; no outer speaker overlap; hyperparameters previously selected on same corpus",
+  "inference": "Actual model_manager preprocessing, feature extraction and CTC; temporary sklearn fold heads; actual evaluate() replay with cached ranked/CTC outputs, alt_targets=None",
+  "limitations": "Not live recording or pedagogical evaluation; no words/unknown syllables/fuzzy matching or exercise-specific alt_targets; training cache uses different preprocessing; inner pairs early stopping not group-aware; correlated trials; no independent dataset",
+  "units": "FAR/FRR percentages, SD percentage points; pooled and fold averages reported"
+}

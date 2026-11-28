@@ -1,0 +1,37 @@
+{
+  "sklearn": "1.9.1",
+  "numpy": "2.5.4",
+  "threads_limit": 4,
+  "cv": "GroupKFold(n_splits=5), default shuffle=False; scaler fit within fold",
+  "scope": "Fixed configurations selected using this corpus; not nested CV or an independent test",
+  "test_data": "All cached original and augmented vectors; cache has no filename/augmentation identifier",
+  "early_stopping": "Pairs: internal validation is not speaker-grouped; outer test speakers remain disjoint",
+  "metrics": "Fractions, not percentages; sample SD across folds; pooled OOF separately",
+  "config": {
+    "singles": {
+      "hidden_layer_sizes": [
+        256
+      ],
+      "activation": "relu",
+      "alpha": 0.0001,
+      "max_iter": 300,
+      "early_stopping": false,
+      "random_state": 42,
+      "solver": "adam"
+    },
+    "pairs": {
+      "hidden_layer_sizes": [
+        512,
+        256,
+        128
+      ],
+      "activation": "tanh",
+      "alpha": 0.1,
+      "max_iter": 400,
+      "early_stopping": true,
+      "validation_fraction": 0.1,
+      "random_state": 42,
+      "solver": "adam"
+    }
+  }
+}

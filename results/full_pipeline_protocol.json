@@ -1,0 +1,13 @@
+{
+  "status": "complete",
+  "sample_seed": 42,
+  "samples_per_category": 30,
+  "warmups_per_category": 2,
+  "load_repeats": 3,
+  "threads": 4,
+  "scope": "Actual evaluate(): WAV file read, audio preprocessing, feature extraction, classification, CTC and final rules. Excludes microphone capture, UI and audio playback.",
+  "load": "Fresh Python process per load; imports excluded; OS filesystem cache uncontrolled; no network.",
+  "ram": "Process RSS, not system-wide memory; peak sampled every 20 ms, lower bound on actual instantaneous peak.",
+  "aliases": "Disabled in memory only for both formats; all other rules unchanged. Source/config not modified.",
+  "limitations": "Only known singles/pairs, no words or unknown syllables. Existing final trained heads used for performance only, not accuracy. Same recordings for both formats; fixed format order, not randomized. Timing generalizes only to measured hardware and software."
+}

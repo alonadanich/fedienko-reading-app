@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import joblib
 import numpy as np
@@ -12,8 +14,6 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 from imblearn.combine import SMOTETomek
 from imblearn.over_sampling import SMOTE
 from catboost import CatBoostClassifier
-
-warnings.filterwarnings("ignore")
 
 CACHE_FILE = "features_layers_cache.pkl"
 
@@ -82,7 +82,12 @@ print("\n" + "="*60)
 print(f"🏆 ФІНАЛЬНА ТОЧНІСТЬ CATBOOST (Speaker-Independent): {final_accuracy * 100:.2f}%")
 print("="*60)
 
+# Оцінений pipeline після циклу відповідає лише останньому фолду.
+# Для експорту навчаємо заново на всьому корпусі (це не тестова оцінка).
+pipeline.fit(X, y_encoded)
 # Збереження моделі для подальшого використання у застосунку
-joblib.dump(pipeline, "pipeline_catboost_pairs.pkl")
-joblib.dump(le, "le_catboost_pairs.pkl")
+output_dir = new_output_dir("train_catboost_pairs")
+print("Model output:", output_dir)
+joblib.dump(pipeline, output_dir / "pipeline_catboost_pairs.pkl")
+joblib.dump(le, output_dir / "le_catboost_pairs.pkl")
 print("✅ Модель CatBoost успішно збережена!")

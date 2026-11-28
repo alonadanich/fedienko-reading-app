@@ -1,3 +1,6 @@
+# Historical random-split experiment: speaker overlap possible; NOT independent validation.
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -13,8 +16,6 @@ from transformers import (
 )
 import warnings
 
-warnings.filterwarnings("ignore")
-
 print("Підготовка до Fine-Tuning Wav2Vec 2.0...")
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 MODEL_ID = "anton-l/wav2vec2-large-xlsr-53-ukrainian"
@@ -27,17 +28,14 @@ processor = Wav2Vec2Processor.from_pretrained(MODEL_ID)
 print("Зчитування аудіофайлів...")
 audio_arrays = []
 labels = []
-valid_extensions = (".wav", ".m4a")
+valid_extensions = (".wav",)
 
 for root, dirs, files in os.walk(DATASET_PATH):
     for file in files:
         if file.lower().endswith(valid_extensions):
             file_path = os.path.join(root, file)
             # Мітка береться з назви файлу (як ми робили раніше)
-            try:
-                label = file.split("_")[1].lower()
-            except IndexError:
-                continue  # Пропускаємо файли з неправильними назвами
+            speaker_id, label, augmentation, category = parse_filename(file)
 
             try:
                 speech, rate = librosa.load(file_path, sr=16000)
@@ -49,7 +47,7 @@ for root, dirs, files in os.walk(DATASET_PATH):
                 audio_arrays.append(speech)
                 labels.append(label)
             except Exception as e:
-                pass
+                raise RuntimeError(f"Audio processing failed: {e}") from e
 
 print(f"Успішно завантажено {len(audio_arrays)} файлів.")
 
@@ -115,8 +113,9 @@ def compute_metrics(eval_pred):
 
 
 # 8. Налаштування тренування
+RUN_DIR = new_output_dir("wav2vec_finetune")
 training_args = TrainingArguments(
-    output_dir="./wav2vec2-finetuned-fedienko",
+    output_dir=str(RUN_DIR / "checkpoints"),
     eval_strategy="epoch",
     save_strategy="epoch",
     learning_rate=3e-5,
@@ -149,6 +148,6 @@ print(eval_results)
 
 # Зберігаємо модель
 print("Збереження моделі...")
-trainer.save_model("./best_wav2vec_model")
-processor.save_pretrained("./best_wav2vec_model")
+trainer.save_model(str(RUN_DIR / "model"))
+processor.save_pretrained(str(RUN_DIR / "model"))
 print("✅ Fine-Tuning завершено. Модель збережена у папку 'best_wav2vec_model'.")

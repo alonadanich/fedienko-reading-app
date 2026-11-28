@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import joblib
 import numpy as np
@@ -6,8 +8,6 @@ from sklearn.model_selection import GroupKFold, GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler, LabelEncoder
-
-warnings.filterwarnings("ignore")
 
 CACHE_FILE = "features_layers_cache.pkl"
 
@@ -63,6 +63,7 @@ grid_search = GridSearchCV(
     pipeline,
     param_grid=param_grid,
     cv=gkf,
+    error_score="raise",
     scoring='accuracy',
     n_jobs=-1,
     verbose=1
@@ -80,8 +81,12 @@ print("="*60)
 best_model = grid_search.best_estimator_.named_steps['mlp']
 best_scaler = grid_search.best_estimator_.named_steps['scaler']
 
-joblib.dump(best_model, "model_mlp_pairs.pkl")
-joblib.dump(best_scaler, "scaler_pairs.pkl")
-joblib.dump(le, "le_pairs.pkl")
+output_dir = new_output_dir("tune_pairs_model")
+print("Model output:", output_dir)
+import pandas as pd
+pd.DataFrame(grid_search.cv_results_).to_csv(output_dir / "grid_search_results.csv", index=False)
+joblib.dump(best_model, output_dir / "model_mlp_pairs.pkl")
+joblib.dump(best_scaler, output_dir / "scaler_pairs.pkl")
+joblib.dump(le, output_dir / "le_pairs.pkl")
 
 print("\n✅ Найкращу модель для парних звуків оновлено та збережено!")

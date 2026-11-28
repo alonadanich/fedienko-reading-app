@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -11,7 +13,6 @@ from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.metrics import accuracy_score
 import joblib
 
-warnings.filterwarnings("ignore")
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 print("1. Завантаження Wav2Vec 2.0...")
@@ -49,20 +50,18 @@ print("2. Екстракція часових ознак (Temporal Pooling)... �
 files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
 
 for i, filename in enumerate(files):
-    parts = filename.split("_")
-    if len(parts) >= 3:
-        speaker_id = parts[0].lower()
-        label = parts[1].lower()
-        file_path = os.path.join(DATA_DIR, filename)
+    speaker_id, label, augmentation, category = parse_filename(filename)
+
+    file_path = os.path.join(DATA_DIR, filename)
+    
+    try:
+        emb = get_temporal_features(file_path)
+        X.append(emb)
+        y.append(label)
+        groups.append(speaker_id)
+    except Exception as e:
+        raise RuntimeError(f"Audio processing failed: {e}") from e
         
-        try:
-            emb = get_temporal_features(file_path)
-            X.append(emb)
-            y.append(label)
-            groups.append(speaker_id)
-        except Exception as e:
-            pass
-            
     if (i + 1) % 50 == 0:
         print(f"Оброблено {i + 1} / {len(files)} файлів...")
 
@@ -105,7 +104,9 @@ print("\n" + "="*50)
 print(f"🏆 ЧЕСНА ТОЧНІСТЬ З ЧАСОВИМ РОЗДІЛЕННЯМ (Temporal Pooling): {acc * 100:.2f}%")
 print("="*50)
 
-joblib.dump(mlp_clf, "fedienko_mlp_temporal.pkl")
-joblib.dump(scaler, "fedienko_scaler_temporal.pkl")
-joblib.dump(le, "label_encoder_temporal.pkl")
+output_dir = new_output_dir("train_temporal")
+print("Model output:", output_dir)
+joblib.dump(mlp_clf, output_dir / "fedienko_mlp_temporal.pkl")
+joblib.dump(scaler, output_dir / "fedienko_scaler_temporal.pkl")
+joblib.dump(le, output_dir / "label_encoder_temporal.pkl")
 print("Модель збережено!")

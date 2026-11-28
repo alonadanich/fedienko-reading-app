@@ -1,3 +1,6 @@
+# Historical random-split experiment: speaker overlap possible; NOT independent validation.
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -11,8 +14,6 @@ from sklearn.metrics import accuracy_score
 import warnings
 
 # Вимикаємо попередження для чистоти консолі
-warnings.filterwarnings("ignore")
-
 print("Завантаження Wav2Vec 2.0 (XLSR-53 Ukrainian)...")
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 processor = Wav2Vec2Processor.from_pretrained("anton-l/wav2vec2-large-xlsr-53-ukrainian")
@@ -36,7 +37,7 @@ def extract_all_strategies(audio_path):
         outputs = model(**inputs, output_hidden_states=True)
     
     # outputs.hidden_states - це кортеж із 25 тензорів: 
-    # [0] - CNN вихід, [1] - шар 1 ... [24] - шар 24
+    # [0] - початкове приховане представлення, [1] - шар 1 ... [24] - шар 24
     hs = outputs.hidden_states
 
     # Допоміжні функції для пулінгу
@@ -48,7 +49,7 @@ def extract_all_strategies(audio_path):
 
     # 3. Формуємо вектори для всіх 6 стратегій ментора
     features = {
-        "CNN + Mean": get_mean(0),
+        "Layer 0 + Mean": get_mean(0),
         "Layer 12 + Mean": get_mean(12),
         "Layer 18 + Mean": get_mean(18),
         "Layer 24 + Mean": get_mean(24),
@@ -62,23 +63,20 @@ def extract_all_strategies(audio_path):
 # ОСНОВНИЙ ЦИКЛ ЗБОРУ ДАНИХ
 # ==========================================
 data_store = {
-    "CNN + Mean": [], "Layer 12 + Mean": [], "Layer 18 + Mean": [],
+    "Layer 0 + Mean": [], "Layer 12 + Mean": [], "Layer 18 + Mean": [],
     "Layer 24 + Mean": [], "Layer 24 + Mean+Std": [], "Layers 12+18+24 + Mean": []
 }
 labels = []
 
 print(f"Починаємо екстракцію ознак з папки {DATASET_PATH}...")
 # Збираємо всі файли (для пришвидшення можна обмежити кількість файлів на клас для тесту)
-valid_extensions = ('.wav', '.m4a')
+valid_extensions = ('.wav',)
 
 for root, dirs, files in os.walk(DATASET_PATH):
     for file in files:
         if file.lower().endswith(valid_extensions):
             file_path = os.path.join(root, file)
-            try:
-                label = file.split('_')[1].lower() # Витягуємо мітку з назви файлу
-            except IndexError:
-                continue
+            speaker_id, label, augmentation, category = parse_filename(file)
             
             try:
                 feats = extract_all_strategies(file_path)
@@ -86,7 +84,7 @@ for root, dirs, files in os.walk(DATASET_PATH):
                     data_store[strategy].append(feats[strategy])
                 labels.append(label)
             except Exception as e:
-                print(f"Помилка обробки {file}: {e}")
+                raise RuntimeError(f"Audio processing failed: {e}") from e
 
 # Кодуємо мітки (labels) у числа
 le = LabelEncoder()
@@ -118,5 +116,6 @@ for strategy, X_list in data_store.items():
 
 # Зберігаємо гарну табличку для диплому у CSV
 df_results = pd.DataFrame(results)
-df_results.to_csv("wav2vec_layers_benchmark.csv", index=False)
+out = new_output_dir("random_split_layers")
+df_results.to_csv(out / "wav2vec_layers_benchmark.csv", index=False)
 print("\n✅ Таблицю збережено у файл 'wav2vec_layers_benchmark.csv'. Використайте ці дані для Розділу 4!")

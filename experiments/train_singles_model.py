@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import joblib
 import numpy as np
 from sklearn.model_selection import GroupKFold
@@ -30,7 +32,9 @@ X_scaled = final_scaler.fit_transform(X)
 final_mlp = MLPClassifier(hidden_layer_sizes=(256,), max_iter=300, random_state=42)
 final_mlp.fit(X_scaled, y_enc)
 
-joblib.dump(final_mlp, "model_mlp_singles.pkl")
-joblib.dump(final_scaler, "scaler_singles.pkl")
-joblib.dump(le, "le_singles.pkl")
+output_dir = new_output_dir("train_singles_model")
+print("Model output:", output_dir)
+joblib.dump(final_mlp, output_dir / "model_mlp_singles.pkl")
+joblib.dump(final_scaler, output_dir / "scaler_singles.pkl")
+joblib.dump(le, output_dir / "le_singles.pkl")
 print("Файли для одиничних звуків збережено!")

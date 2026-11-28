@@ -1,3 +1,6 @@
+# Historical random-split experiment: speaker overlap possible; NOT independent validation.
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import joblib
 import os
 import librosa
@@ -39,17 +42,16 @@ files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
 for i, filename in enumerate(files):
     # Файли названі як "child_ma_fast.wav" або "mother_a_orig.wav"
     # Розбиваємо назву по "_" і беремо другий елемент (саму літеру/склад)
-    parts = filename.split("_")
-    if len(parts) >= 3:
-        label = parts[1]
-        file_path = os.path.join(DATA_DIR, filename)
+    speaker_id, label, augmentation, category = parse_filename(filename)
 
-        try:
-            emb = get_embedding(file_path)
-            X.append(emb)
-            y.append(label)
-        except Exception as e:
-            print(f"Помилка з {filename}: {e}")
+    file_path = os.path.join(DATA_DIR, filename)
+
+    try:
+        emb = get_embedding(file_path)
+        X.append(emb)
+        y.append(label)
+    except Exception as e:
+        raise RuntimeError(f"Audio processing failed: {e}") from e
 
     if (i + 1) % 50 == 0:
         print(f"Оброблено {i + 1} / {len(files)} файлів...")
@@ -85,6 +87,8 @@ accuracy = accuracy_score(y_test, y_pred) * 100
 print(f"Точність SVM + PCA: {accuracy:.2f}%")
 
 # Зберігаємо модель та сам оптимізатор PCA (він потрібен для UI)
-joblib.dump(svm_pca_clf, "fedienko_svm_pca_model.pkl")
-joblib.dump(pca, "pca_transformer.pkl")
+output_dir = new_output_dir("train_pca")
+print("Model output:", output_dir)
+joblib.dump(svm_pca_clf, output_dir / "fedienko_svm_pca_model.pkl")
+joblib.dump(pca, output_dir / "pca_transformer.pkl")
 print("Моделі збережено!")

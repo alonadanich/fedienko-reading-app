@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -12,7 +14,6 @@ from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.decomposition import PCA
 from sklearn.svm import SVC
 
-warnings.filterwarnings("ignore")
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 DATA_DIR = "dataset_augmented"
@@ -33,28 +34,26 @@ else:
     files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
     
     for i, filename in enumerate(files):
-        parts = filename.split("_")
-        if len(parts) >= 3:
-            speaker_id = parts[0].lower()
-            label = parts[1].lower()
-            file_path = os.path.join(DATA_DIR, filename)
+        speaker_id, label, augmentation, category = parse_filename(filename)
+
+        file_path = os.path.join(DATA_DIR, filename)
+        
+        try:
+            speech, _ = librosa.load(file_path, sr=16000)
+            speech, _ = librosa.effects.trim(speech, top_db=20)
+            speech = librosa.util.normalize(speech)
             
-            try:
-                speech, _ = librosa.load(file_path, sr=16000)
-                speech, _ = librosa.effects.trim(speech, top_db=20)
-                speech = librosa.util.normalize(speech)
-                
-                inputs = processor(speech, sampling_rate=16000, return_tensors="pt", padding=True)
-                with torch.no_grad():
-                    outputs = wav2vec_model(**inputs, output_hidden_states=True)
-                
-                emb = outputs.hidden_states[12].mean(dim=1).squeeze().numpy()
-                X.append(emb)
-                y.append(label)
-                groups.append(speaker_id)
-            except Exception as e:
-                pass
-                
+            inputs = processor(speech, sampling_rate=16000, return_tensors="pt", padding=True)
+            with torch.no_grad():
+                outputs = wav2vec_model(**inputs, output_hidden_states=True)
+            
+            emb = outputs.hidden_states[12].mean(dim=1).squeeze().numpy()
+            X.append(emb)
+            y.append(label)
+            groups.append(speaker_id)
+        except Exception as e:
+            raise RuntimeError(f"Audio processing failed: {e}") from e
+            
         if (i + 1) % 100 == 0:
             print(f"Оброблено {i + 1} / {len(files)} файлів...")
             
@@ -93,6 +92,7 @@ grid_search = GridSearchCV(
     pipeline,
     param_grid=param_grid,
     cv=gkf,
+    error_score="raise",
     scoring='accuracy',
     n_jobs=-1,  # Використовувати всі ядра процесора для швидкості
     verbose=2   # Виводити процес на екран
@@ -112,6 +112,10 @@ print("="*50)
 
 # Зберігаємо найкращу знайдену модель (весь конвеєр разом зі Scaler і PCA)
 best_model = grid_search.best_estimator_
-joblib.dump(best_model, "fedienko_best_pipeline.pkl")
-joblib.dump(le, "label_encoder_pipeline.pkl")
+output_dir = new_output_dir("hyperparameter_tuning")
+print("Model output:", output_dir)
+import pandas as pd
+pd.DataFrame(grid_search.cv_results_).to_csv(output_dir / "grid_search_results.csv", index=False)
+joblib.dump(best_model, output_dir / "fedienko_best_pipeline.pkl")
+joblib.dump(le, output_dir / "label_encoder_pipeline.pkl")
 print("\n✅ Найкращу модель успішно збережено як 'fedienko_best_pipeline.pkl'.")

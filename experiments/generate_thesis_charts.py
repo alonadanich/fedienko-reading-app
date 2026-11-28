@@ -20,7 +20,7 @@ with DATA.open(encoding="utf-8", newline="") as f:
 # Visualization of previously recorded results, NOT a new experiment.
 
 # ==============================================================================
-# РИСУНОК 4.1: Порівняння підходів та шарів Wav2Vec 2.0 (Random Split)
+# РИСУНОК 4.2: Порівняння підходів та шарів Wav2Vec 2.0 (Random Split)
 # ==============================================================================
 labels_4_1 = [r["label"] for r in recorded if r["series"] == "random"]
 scores_4_1 = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "random"]
@@ -48,11 +48,11 @@ for bar in bars:
     )
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_1_wav2vec_layers_benchmark.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_2_wav2vec_layers_benchmark.png"), dpi=300)
 plt.close()
 
 # ==============================================================================
-# РИСУНОК 4.2: Спеціалізація шарів при маршрутизації (Speaker-Independent, GroupKFold)
+# РИСУНОК 4.3: Спеціалізація шарів при маршрутизації (Speaker-Independent, GroupKFold)
 # ==============================================================================
 layers = [int(r["label"]) for r in recorded if r["series"] == "singles_mlp"]
 singles_mlp = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "singles_mlp"]
@@ -83,11 +83,11 @@ ax.spines["right"].set_visible(False)
 ax.legend(frameon=True, loc="center right", fontsize=10.5)
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_2_model_routing_layers.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_3_model_routing_layers.png"), dpi=300)
 plt.close()
 
 # ==============================================================================
-# РИСУНОК 4.3: Еволюція Speaker-Independent точності та порівняння моделей
+# ДОДАТКОВИЙ ІСТОРИЧНИЙ ГРАФІК: Еволюція Speaker-Independent точності та порівняння моделей
 # ==============================================================================
 configs_4_3 = [r["label"] for r in recorded if r["series"] == "historical_mixed"]
 scores_4_3 = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "historical_mixed"]
@@ -121,7 +121,7 @@ for bar in bars:
     )
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_3_speaker_independent_benchmark.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "historical_mixed_benchmark.png"), dpi=300)
 plt.close()
 
 print("Recorded-result charts:", OUTPUT_DIR)

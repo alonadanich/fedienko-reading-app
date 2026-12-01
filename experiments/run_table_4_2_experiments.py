@@ -1,3 +1,7 @@
+from dataset_utils import parse_filename, scan_dataset, require_project_root, new_output_dir
+from pathlib import Path
+from collections import Counter
+import csv
 import os
 import warnings
 import joblib
@@ -14,13 +18,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.svm import SVC
 from transformers import (
-    Wav2Vec2Config,
     Wav2Vec2ForCTC,
-    Wav2Vec2ForSequenceClassification,
     Wav2Vec2Processor,
 )
 
-warnings.filterwarnings("ignore")
+
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 MODEL_ID = "anton-l/wav2vec2-large-xlsr-53-ukrainian"
@@ -49,8 +51,8 @@ def clean_ctc_text(text: str) -> str:
     return cleaned.strip()
 
 
-class ExactHFSequenceHead(nn.Module):
-    """Точна архітектура класифікаційної голови Wav2Vec2ForSequenceClassification із бібліотеки transformers."""
+class CachedHFSequenceHead(nn.Module):
+    """Емуляція HF-голови на кешованих середніх представленнях; не наскрізне донавчання."""
 
     def __init__(self, num_labels: int, use_weighted_sum: bool = False, proj_size: int = 256, num_layers: int = 25):
         super().__init__()
@@ -73,13 +75,13 @@ class ExactHFSequenceHead(nn.Module):
 
 def eval_hf_head_cv(X_all_layers: np.ndarray, y_enc: np.ndarray, groups: np.ndarray,
                     num_classes: int, trained: bool, use_weighted_sum: bool, epochs: int = 35) -> float:
-    """Оцінює штатну голову HF Wav2Vec2ForSequenceClassification на чесній 5-фолдовій GroupKFold."""
+    """Оцінює кешовану HF-подібну голову за GroupKFold (5)."""
     gkf = GroupKFold(n_splits=5)
     fold_scores = []
 
     for fold_idx, (tr_idx, te_idx) in enumerate(gkf.split(X_all_layers, y_enc, groups)):
         torch.manual_seed(42 + fold_idx)
-        head = ExactHFSequenceHead(num_labels=num_classes, use_weighted_sum=use_weighted_sum)
+        head = CachedHFSequenceHead(num_labels=num_classes, use_weighted_sum=use_weighted_sum)
 
         X_te_t = torch.tensor(X_all_layers[te_idx], dtype=torch.float32)
 
@@ -111,53 +113,6 @@ def eval_hf_head_cv(X_all_layers: np.ndarray, y_enc: np.ndarray, groups: np.ndar
     return float(np.mean(fold_scores) * 100.0)
 
 
-def save_trained_hf_singles_folder(X_singles_layers: np.ndarray, y_singles: np.ndarray):
-    """Зберігає реально навчену модель Wav2Vec2ForSequenceClassification у папку external_models/hf_seq_singles."""
-    out_dir = os.path.join("external_models", "hf_seq_singles")
-    le = LabelEncoder()
-    y_enc = le.fit_transform(y_singles)
-    num_classes = len(le.classes_)
-
-    torch.manual_seed(42)
-    head = ExactHFSequenceHead(num_labels=num_classes, use_weighted_sum=True)
-    head.train()
-    ds = torch.utils.data.TensorDataset(
-        torch.tensor(X_singles_layers, dtype=torch.float32),
-        torch.tensor(y_enc, dtype=torch.long),
-    )
-    loader = torch.utils.data.DataLoader(ds, batch_size=32, shuffle=True)
-    opt = torch.optim.AdamW(head.parameters(), lr=1e-3, weight_decay=0.01)
-    crit = nn.CrossEntropyLoss()
-    for _ in range(35):
-        for bx, by in loader:
-            opt.zero_grad()
-            crit(head(bx), by).backward()
-            opt.step()
-    head.eval()
-
-    id2label = {int(i): str(lbl) for i, lbl in enumerate(le.classes_)}
-    label2id = {str(lbl): int(i) for i, lbl in enumerate(le.classes_)}
-    cfg = Wav2Vec2Config.from_pretrained(
-        MODEL_ID,
-        num_labels=num_classes,
-        id2label=id2label,
-        label2id=label2id,
-        use_weighted_layer_sum=True,
-        classifier_proj_size=256,
-    )
-    hf_model = Wav2Vec2ForSequenceClassification.from_pretrained(MODEL_ID, config=cfg)
-    with torch.no_grad():
-        hf_model.layer_weights.copy_(head.layer_weights)
-        hf_model.projector.weight.copy_(head.projector.weight)
-        hf_model.projector.bias.copy_(head.projector.bias)
-        hf_model.classifier.weight.copy_(head.classifier.weight)
-        hf_model.classifier.bias.copy_(head.classifier.bias)
-
-    os.makedirs(out_dir, exist_ok=True)
-    hf_model.save_pretrained(out_dir)
-    print(f"✅ Навчену штатну модель HF збережено у '{out_dir}' (можна тестувати через HF Folder у UI!).")
-
-
 def build_or_load_exp_cache():
     if os.path.exists(EXP_CACHE):
         print(f"📁 Завантаження готового кешу експериментів із '{EXP_CACHE}'...")
@@ -175,11 +130,8 @@ def build_or_load_exp_cache():
 
     files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
     for i, fname in enumerate(files):
-        parts = fname.split("_")
-        if len(parts) >= 3:
-            speaker_id = parts[0].lower()
-            label = parts[1].lower()
-            cat = "singles" if len(label) == 1 else "pairs"
+        speaker_id, label, augmentation, cat = parse_filename(fname)
+        if cat in cache:
             fpath = os.path.join(DATA_DIR, fname)
 
             try:
@@ -209,8 +161,8 @@ def build_or_load_exp_cache():
                 cache[cat]["y"].append(label)
                 cache[cat]["groups"].append(speaker_id)
                 cache[cat]["ctc_pred"].append(ctc_str)
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(f"Feature extraction failed: {fname}") from exc
 
         if (i + 1) % 200 == 0:
             print(f"   Оброблено {i + 1} / {len(files)} аудіофайлів...")
@@ -241,7 +193,29 @@ def eval_sklearn_cv(clf_template, X: np.ndarray, y_enc: np.ndarray, groups: np.n
 
 
 def main():
+    require_project_root()
+    # Use the actual saved configurations; never silently substitute another model.
+    for filename in ('model_mlp_singles.pkl', 'model_mlp_pairs.pkl'):
+        if not Path(filename).is_file():
+            raise FileNotFoundError(f'Required saved MLP: {filename}')
+    singles_template = joblib.load('model_mlp_singles.pkl')
+    pairs_template = joblib.load('model_mlp_pairs.pkl')
+    for clf, expected in ((singles_template, {'hidden_layer_sizes':(256,), 'activation':'relu', 'alpha':0.0001, 'max_iter':300, 'early_stopping':False, 'random_state':42}),
+                          (pairs_template, {'hidden_layer_sizes':(512,256,128), 'activation':'tanh', 'alpha':0.1, 'max_iter':400, 'early_stopping':True, 'random_state':42})):
+        if not isinstance(clf, MLPClassifier) or any(clf.get_params().get(k) != v for k,v in expected.items()):
+            raise ValueError('Saved MLP configuration does not match the thesis protocol')
+    entries = scan_dataset(Path(DATA_DIR))
     cache = build_or_load_exp_cache()
+    for cat in ('singles', 'pairs'):
+        d = cache[cat]
+        expected = Counter((speaker, label) for _,speaker,label,_,category in entries if category == cat)
+        if Counter(zip(d['groups'],d['y'])) != expected:
+            raise ValueError(f'{cat}: cache metadata differs from dataset')
+        n = len(d['y'])
+        if (d['layers_mean'].shape != (n,25,1024) or d['temporal_12'].shape != (n,3072)
+            or len(d['ctc_pred']) != n or not np.isfinite(d['layers_mean']).all()
+            or not np.isfinite(d['temporal_12']).all()):
+            raise ValueError(f'{cat}: invalid cache arrays')
 
     s_layers = cache["singles"]["layers_mean"]
     s_y = cache["singles"]["y"]
@@ -290,8 +264,8 @@ def main():
     svm_p = eval_sklearn_cv(svm_tpl, p_temp12, y_p_enc, p_grp)
 
     # 6. Ваші робочі моделі MLP із застосунку "Капітошка"
-    mlp_s_tpl = joblib.load("model_mlp_singles.pkl") if os.path.exists("model_mlp_singles.pkl") else MLPClassifier(hidden_layer_sizes=(256,), max_iter=300, random_state=42)
-    mlp_p_tpl = joblib.load("model_mlp_pairs.pkl") if os.path.exists("model_mlp_pairs.pkl") else MLPClassifier(hidden_layer_sizes=(512, 256), max_iter=300, random_state=42)
+    mlp_s_tpl = singles_template
+    mlp_p_tpl = pairs_template
     mlp_s = eval_sklearn_cv(mlp_s_tpl, s_layers[:, 8, :], y_s_enc, s_grp)
     mlp_p = eval_sklearn_cv(mlp_p_tpl, p_temp12, y_p_enc, p_grp)
 
@@ -312,23 +286,23 @@ def main():
         ]
         ult_p_str = f"{np.mean(u_scores) * 100:.2f}%"
 
-    # Оновлюємо папку external_models/hf_seq_singles реальними навченими вагами
-    save_trained_hf_singles_folder(s_layers, s_y)
-
-    print("\n" + "=" * 95)
-    print("📊 ЗВЕДЕНА ТАБЛИЦЯ 4.2 (SPEAKER-INDEPENDENT, GROUPKFOLD = 5 ФОЛДІВ)")
-    print("=" * 95)
-    print("| Архітектура / конфігурація моделі | Одиничні звуки (%) | Двобуквені склади (%) | Вага голови / файлу |")
-    print("| :--- | :---: | :---: | :---: |")
-    print(f"| 1. Штатний `Wav2Vec2ForCTC` (без донавчання, «з коробки») | {ctc_s_exact:.2f}% | {ctc_p_exact:.2f}% | 1205.00 МБ (спільне ядро) |")
-    print(f"| 2. Штатний `Wav2Vec2ForSequenceClassification` (без донавчання) | {hf_zero_s:.2f}% | {hf_zero_p:.2f}% | 1204.37 МБ |")
-    print(f"| 3. Штатний `Wav2Vec2ForSequenceClassification` (донавчання, шар L24) | {hf_l24_s:.2f}% | {hf_l24_p:.2f}% | 1204.37 МБ |")
-    print(f"| 4. Штатний `Wav2Vec2ForSequenceClassification` (`use_weighted_layer_sum=True`) | {hf_wsum_s:.2f}% | {hf_wsum_p:.2f}% | 1204.37 МБ |")
-    print(f"| 5. Кастомний конвеєр `Wav2Vec 2.0 + SVM (RBF)` (L8 / L12 Temporal) | {svm_s:.2f}% | {svm_p:.2f}% | ~35–65 МБ (`.pkl`) |")
-    print(f"| 6. **Запропонований конвеєр `Wav2Vec 2.0 + MLP` (L8 / L12 Temporal)** | **{mlp_s:.2f}%** | **{mlp_p:.2f}%** | **1.03 МБ + 6.68 МБ (`.keras`)** |")
-    if ult_p_str != "—":
-        print(f"| *(Додатково)* `Multi-Layer (L12+L16) + PCA + MLP` | — | {ult_p_str} | ~12 МБ |")
-    print("=" * 95)
+    # Sizes are measured separately in benchmark_final_models.py; no guessed sizes.
+    rows = [
+        ('CTC exact match', 'full corpus', ctc_s_exact, ctc_p_exact),
+        ('HF head untrained', 'GroupKFold 5', hf_zero_s, hf_zero_p),
+        ('HF head L24', 'GroupKFold 5', hf_l24_s, hf_l24_p),
+        ('HF head weighted layers', 'GroupKFold 5', hf_wsum_s, hf_wsum_p),
+        ('SVM L8 Mean / L12 Temporal', 'GroupKFold 5', svm_s, svm_p),
+        ('MLP L8 Mean / L12 Temporal', 'GroupKFold 5', mlp_s, mlp_p),
+    ]
+    if ult_p_str != '—':
+        rows.append(('Multi-layer fixed PCA512 MLP', 'GroupKFold 5', '', float(ult_p_str.rstrip('%'))))
+    out = new_output_dir('hf_comparison')
+    with (out/'scores.csv').open('w', encoding='utf-8', newline='') as f:
+        w=csv.writer(f); w.writerow(['model','protocol','singles_pct','pairs_pct']); w.writerows(rows)
+    for row in rows:
+        print(row)
+    print('Results:', out)
 
 
 if __name__ == "__main__":

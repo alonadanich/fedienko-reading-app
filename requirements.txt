@@ -17,3 +17,7 @@ catboost>=1.2.5
 imbalanced-learn>=0.12.3
 pandas>=2.2.0
 matplotlib>=3.9.0
+threadpoolctl
+psutil
+pillow
+phonemizer

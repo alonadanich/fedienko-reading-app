@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import numpy as np
@@ -16,7 +18,8 @@ from transformers import (
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 MODEL_ID = "anton-l/wav2vec2-large-xlsr-53-ukrainian"
 DATA_DIR = "dataset_augmented"
-OUT_DIR = os.path.join("external_models", "hf_wav2vec2_seq_clf")
+RUN_DIR = new_output_dir("hf_sequence_head")
+OUT_DIR = str(RUN_DIR / "model")
 
 processor = Wav2Vec2Processor.from_pretrained(MODEL_ID)
 
@@ -24,13 +27,12 @@ audios, labels, speakers = [], [], []
 for fname in os.listdir(DATA_DIR):
     if not fname.endswith(".wav"):
         continue
-    parts = fname.split("_")
-    if len(parts) >= 3:
-        speech, _ = librosa.load(os.path.join(DATA_DIR, fname), sr=16000)
-        speech, _ = librosa.effects.trim(speech, top_db=20)
-        audios.append(librosa.util.normalize(speech))
-        speakers.append(parts[0].lower())
-        labels.append(parts[1].lower())
+    speaker_id, label, augmentation, category = parse_filename(fname)
+    speech, _ = librosa.load(os.path.join(DATA_DIR, fname), sr=16000)
+    speech, _ = librosa.effects.trim(speech, top_db=20)
+    audios.append(librosa.util.normalize(speech))
+    speakers.append(speaker_id)
+    labels.append(label)
 
 le = LabelEncoder()
 y = le.fit_transform(labels)
@@ -77,7 +79,7 @@ def compute_metrics(eval_pred):
 
 
 args = TrainingArguments(
-    output_dir="./hf_head_checkpoints",
+    output_dir=str(RUN_DIR / "checkpoints"),
     eval_strategy="epoch",
     save_strategy="epoch",
     learning_rate=1e-3,

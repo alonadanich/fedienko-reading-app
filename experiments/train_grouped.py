@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -9,8 +11,6 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import accuracy_score
 import joblib
 import warnings
-warnings.filterwarnings("ignore")
-
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 print("1. Завантаження базової нейромережі (Wav2Vec 2.0)...")
@@ -38,20 +38,18 @@ files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
 
 for i, filename in enumerate(files):
     # Приклад назви: "child1_a_noisy.wav"
-    parts = filename.split("_")
-    if len(parts) >= 3:
-        speaker_id = parts[0].lower() # Беремо ідентифікатор дитини (напр. 'child1')
-        label = parts[1].lower()      # Беремо літеру/склад (напр. 'a')
-        
-        file_path = os.path.join(DATA_DIR, filename)
+    speaker_id, label, augmentation, category = parse_filename(filename)
 
-        try:
-            emb = get_embedding(file_path)
-            X.append(emb)
-            y.append(label)
-            groups.append(speaker_id)
-        except Exception as e:
-            pass
+    
+    file_path = os.path.join(DATA_DIR, filename)
+
+    try:
+        emb = get_embedding(file_path)
+        X.append(emb)
+        y.append(label)
+        groups.append(speaker_id)
+    except Exception as e:
+        raise RuntimeError(f"Audio processing failed: {e}") from e
 
     if (i + 1) % 50 == 0:
         print(f"Оброблено {i + 1} / {len(files)} файлів...")
@@ -85,6 +83,8 @@ y_pred = clf.predict(X_test)
 acc = accuracy_score(y_test, y_pred)
 print(f"\n🏆 ЧЕСНА точність на НЕЗНАЙОМИХ дітях: {acc * 100:.1f}%\n")
 
-joblib.dump(clf, "fedienko_svm_model.pkl")
-joblib.dump(le, "label_encoder.pkl")
+output_dir = new_output_dir("train_grouped")
+print("Model output:", output_dir)
+joblib.dump(clf, output_dir / "fedienko_svm_model.pkl")
+joblib.dump(le, output_dir / "label_encoder.pkl")
 print("Готово! Нова, чесна модель збережена.")

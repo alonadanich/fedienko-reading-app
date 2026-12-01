@@ -1,32 +1,25 @@
-import os
-import glob
+"""Convert m4a to WAV without overwriting existing files."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+from dataset_utils import PROJECT_ROOT
 
-# Шукаємо всі файли .m4a у папці raw_audio
-input_files = glob.glob("raw_audio/*.m4a")
+SAMPLE_RATE = 16000
+CHANNELS = 1
 
-print(f"Знайдено файлів для конвертації: {len(input_files)}")
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--input',type=Path,default=PROJECT_ROOT/'raw_audio')
+    p.add_argument('--output',type=Path,required=True)
+    args=p.parse_args()
+    ffmpeg=shutil.which('ffmpeg')
+    if not ffmpeg: raise RuntimeError('Install FFmpeg and add it to PATH')
+    files=sorted(args.input.glob('*.m4a'))
+    if not files: raise FileNotFoundError('No .m4a files')
+    args.output.mkdir(parents=True,exist_ok=False)
+    for f in files:
+        subprocess.run([ffmpeg,'-nostdin','-n','-loglevel','error','-i',str(f),'-ar',str(SAMPLE_RATE),'-ac',str(CHANNELS),str(args.output/(f.stem+'.wav'))],check=True)
+    print('Converted:',len(files))
 
-# Створюємо папку assets, якщо її раптом немає
-os.makedirs("assets", exist_ok=True)
-
-for file in input_files:
-    base_name = os.path.basename(file)
-    name_without_ext = os.path.splitext(base_name)[0]
-    output_path = f"assets/{name_without_ext}.wav"
-
-    # Пряма команда FFmpeg:
-    # -i (вхідний файл)
-    # -ar 16000 (частота 16 кГц)
-    # -ac 1 (1 канал / Моно)
-    # -y (перезаписати, якщо файл вже існує)
-    command = f'ffmpeg -i "{file}" -ar 16000 -ac 1 "{output_path}" -y -loglevel error'
-
-    print(f"Обробка {base_name}...")
-    result = os.system(command)
-
-    if result == 0:
-        print(f"✅ Успішно: {output_path}")
-    else:
-        print(f"❌ Помилка конвертації: {base_name}")
-
-print("Всі операції завершено!")
+if __name__=='__main__': main()

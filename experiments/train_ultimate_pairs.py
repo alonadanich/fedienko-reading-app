@@ -1,3 +1,5 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
@@ -12,7 +14,6 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.decomposition import PCA
 
-warnings.filterwarnings("ignore")
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 DATA_DIR = "dataset_augmented"
@@ -63,23 +64,21 @@ else:
     files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")]
     
     for i, filename in enumerate(files):
-        parts = filename.split("_")
-        if len(parts) >= 3:
-            label = parts[1].lower()
-            if len(label) < 2:  # Пропускаємо одиничні звуки
-                continue
-                
-            speaker_id = parts[0].lower()
-            file_path = os.path.join(DATA_DIR, filename)
+        speaker_id, label, augmentation, category = parse_filename(filename)
+
+        if len(label) < 2:  # Пропускаємо одиничні звуки
+            continue
+
+        file_path = os.path.join(DATA_DIR, filename)
+        
+        try:
+            emb = get_ultimate_features(file_path)
+            X.append(emb)
+            y.append(label)
+            groups.append(speaker_id)
+        except Exception as e:
+            raise RuntimeError(f"Audio processing failed: {e}") from e
             
-            try:
-                emb = get_ultimate_features(file_path)
-                X.append(emb)
-                y.append(label)
-                groups.append(speaker_id)
-            except Exception as e:
-                pass
-                
         if (i + 1) % 100 == 0:
             print(f"Оброблено {i + 1} / {len(files)} файлів...")
             
@@ -108,7 +107,7 @@ param_grid = {
 }
 
 gkf = GroupKFold(n_splits=5)
-grid_search = GridSearchCV(pipeline, param_grid=param_grid, cv=gkf, scoring='accuracy', n_jobs=-1, verbose=1)
+grid_search = GridSearchCV(pipeline, param_grid=param_grid, cv=gkf, error_score="raise", scoring='accuracy', n_jobs=-1, verbose=1)
 
 print("\n🚀 Запуск автоматичного пошуку найкращої моделі...")
 grid_search.fit(X, y_encoded, groups=groups)
@@ -118,3 +117,8 @@ print("🏆 НАЙКРАЩА УЛЬТИМАТИВНА АРХІТЕКТУРА Д�
 print(grid_search.best_params_)
 print(f"📈 СЕРЕДНЯ ТОЧНІСТЬ З НОВИМ ВЕКТОРОМ: {grid_search.best_score_ * 100:.2f}%")
 print("="*60)
+
+import pandas as pd
+output_dir = new_output_dir("train_ultimate_pairs")
+pd.DataFrame(grid_search.cv_results_).to_csv(output_dir / "grid_search_results.csv", index=False)
+print("Results:", output_dir)

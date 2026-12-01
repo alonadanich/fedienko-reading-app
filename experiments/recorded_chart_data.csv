@@ -1,0 +1,31 @@
+series,label,accuracy_pct,protocol,provenance
+random,"Fine-Tuning
+(3 епохи)",39.79,Random Split,Recorded historical results; not a new measurement
+random,"L0 +
+Mean",69.2,Random Split,Recorded historical results; not a new measurement
+random,"Шар 24
+(Mean)",83.51,Random Split,Recorded historical results; not a new measurement
+random,"Шар 24
+(Mean+Std)",85.95,Random Split,Recorded historical results; not a new measurement
+random,"Шари
+12+18+24",86.47,Random Split,Recorded historical results; not a new measurement
+random,"Шар 18
+(Mean)",89.27,Random Split,Recorded historical results; not a new measurement
+random,"Шар 12
+(Mean)",91.8,Random Split,Recorded historical results; not a new measurement
+singles_mlp,8,81.67,GroupKFold 5,Recorded benchmark_split_sounds results
+singles_mlp,12,78.43,GroupKFold 5,Recorded benchmark_split_sounds results
+singles_mlp,16,76.52,GroupKFold 5,Recorded benchmark_split_sounds results
+singles_mlp,20,75.29,GroupKFold 5,Recorded benchmark_split_sounds results
+pairs_mlp,8,61.14,GroupKFold 5,Recorded benchmark_split_sounds results
+pairs_mlp,12,62.93,GroupKFold 5,Recorded benchmark_split_sounds results
+pairs_mlp,16,61.17,GroupKFold 5,Recorded benchmark_split_sounds results
+pairs_mlp,20,59.02,GroupKFold 5,Recorded benchmark_split_sounds results
+historical_mixed,CatBoost + SMOTETomek (склади),56.96,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Silero VAD + Pitch (+4) + SVM (63 класи),59.4,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Шар 12 + базовий лінійний SVM (63 класи),61.4,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Шар 12 + PCA(512) + SVM RBF (63 класи),63.4,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Шар 12 + Temporal Pooling + MLP (63 класи),63.56,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Шари 12+16 (12288 ознак) + PCA + MLP (склади),64.93,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Фінал Склади: Шар 12 + Temporal + MLP (tanh),66.04,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"
+historical_mixed,Фінал Звуки: Шар 8 + Mean + MLP,81.67,Mixed GroupSplit/GroupKFold and categories,"Recorded thesis values; 63.40, 63.56, 64.93 original logs unavailable"

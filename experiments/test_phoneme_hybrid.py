@@ -1,15 +1,15 @@
+from dataset_utils import parse_filename, require_project_root, new_output_dir
+require_project_root()
 import os
 import librosa
 import torch
 
 # Вказуємо Python, де лежить бібліотека eSpeak (після її встановлення)
-os.environ["PHONEMIZER_ESPEAK_LIBRARY"] = r"C:\Program Files\eSpeak NG\libespeak-ng.dll"
+# Set PHONEMIZER_ESPEAK_LIBRARY externally if your installation requires it.
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 
 from transformers import Wav2Vec2Processor, Wav2Vec2ForCTC
 import warnings
-warnings.filterwarnings("ignore")
-
 print("Завантаження спеціалізованої фонемної моделі...")
 processor = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-xlsr-53-espeak-cv-ft")
 model = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-xlsr-53-espeak-cv-ft")
@@ -34,15 +34,16 @@ def recognize_phonemes(file_path):
 # ТЕСТУВАННЯ
 # ==========================================
 DATA_DIR = "dataset_augmented"
-test_files = [f for f in os.listdir(DATA_DIR) if f.endswith(".wav")][:10] # Беремо перші 10 файлів для тесту
+DEMO_SAMPLE_COUNT = 10
+test_files = [f for f in sorted(os.listdir(DATA_DIR)) if f.endswith(".wav")][:DEMO_SAMPLE_COUNT] # Qualitative example, not an accuracy benchmark
 
 print("\n--- РЕЗУЛЬТАТИ РОЗПІЗНАВАННЯ ФОНЕМ ---")
 for file in test_files:
     file_path = os.path.join(DATA_DIR, file)
-    label = file.split('_')[1] # Очікуваний звук
+    speaker_id, label, augmentation, category = parse_filename(file)
     
     try:
         phonemes = recognize_phonemes(file_path)
         print(f"Файл: {file:25} | Очікували: {label:5} | Модель почула фонеми: [{phonemes}]")
     except Exception as e:
-        pass
+        raise RuntimeError(f"Audio processing failed: {e}") from e

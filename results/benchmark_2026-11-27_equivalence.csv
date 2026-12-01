@@ -1,0 +1,3 @@
+﻿category,samples,classes,max_abs_diff,mean_abs_diff,top1_agreement_pct,top1_mismatch_count,top3_set_agreement_pct,allclose,atol,rtol
+singles,910,10,3.5762786865234375e-07,5.886179987868445e-09,100.0,0,100.0,True,1e-05,1e-05
+pairs,4818,53,7.748603820800781e-07,1.9729278211144674e-09,100.0,0,100.0,True,1e-05,1e-05

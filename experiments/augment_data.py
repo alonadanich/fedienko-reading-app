@@ -1,79 +1,72 @@
-import os
-import librosa
-import soundfile as sf
-import numpy as np
-import warnings
+"""Create a NEW corpus using the thesis augmentation recipe.
+Historical recordings remain untouched. Fixed seed for future runs only;
+original noise seed was not recorded, so byte-identical reproduction is not claimed.
+"""
+import argparse
+from pathlib import Path
+from dataset_utils import PROJECT_ROOT, parse_filename
 
-# Вимикаємо системні попередження від librosa та numba для чистоти консолі
-warnings.filterwarnings("ignore")
-
-INPUT_DIR = "dataset"
-OUTPUT_DIR = "dataset_augmented"
-
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-
-def add_noise(data, noise_factor=0.005):
-    noise = np.random.randn(len(data))
-    return data + noise_factor * noise
+SAMPLE_RATE = 16000
+PITCH_STEPS = 2
+NOISE_FACTOR = 0.005
+FALLBACK_NOISE = 0.01
+MIN_STRETCH_SECONDS = 0.25
+FAST_RATE = 1.15
+SLOW_RATE = 0.85
+DEFAULT_SEED = 42
 
 
-print("Починаємо глибоку розумну аугментацію...")
+def main():
+    import librosa
+    import soundfile as sf
+    import numpy as np
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--input', type=Path, default=PROJECT_ROOT/'dataset')
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--seed', type=int, default=DEFAULT_SEED)
+    args=p.parse_args()
+    files=sorted(args.input.rglob('*.wav'))
+    if not files:
+        raise FileNotFoundError('No original WAVs in input')
+    sources={}
+    for path in files:
+        base=path.stem if '_' in path.stem else f'{path.parent.name}_{path.stem}'
+        speaker,label,_,_=parse_filename(base+'_orig.wav')
+        key=f'{speaker}_{label}'
+        if key in sources:
+            raise ValueError(f'Duplicate source: {key}')
+        sources[key]=path
+    args.output.mkdir(parents=True, exist_ok=False)
+    rng=np.random.default_rng(args.seed)
+    counts={}
+    for base,path in sources.items():
+        y,sr=librosa.load(path,sr=SAMPLE_RATE,mono=True)
+        if not y.size or not np.isfinite(y).all():
+            raise ValueError(f'Invalid audio: {path.name}')
+        variants={
+            'orig':y,
+            'pitchup':librosa.effects.pitch_shift(y,sr=sr,n_steps=PITCH_STEPS),
+            'pitchdown':librosa.effects.pitch_shift(y,sr=sr,n_steps=-PITCH_STEPS),
+            'noisy_gauss':y+NOISE_FACTOR*rng.standard_normal(len(y)),
+            'noisy_uniform':y+NOISE_FACTOR*rng.uniform(-1,1,len(y)),
+        }
+        if len(y)/sr > MIN_STRETCH_SECONDS:
+            try:
+                fast=librosa.effects.time_stretch(y,rate=FAST_RATE)
+                slow=librosa.effects.time_stretch(y,rate=SLOW_RATE)
+            except Exception as exc:
+                print(f'Time stretch fallback for {path.name}: {exc}')
+                variants['verynoisy']=y+FALLBACK_NOISE*rng.standard_normal(len(y))
+            else:
+                variants.update(fast=fast,slow=slow)
+        else:
+            variants['verynoisy']=y+FALLBACK_NOISE*rng.standard_normal(len(y))
+        for suffix,signal in variants.items():
+            if not len(signal) or not np.isfinite(signal).all():
+                raise ValueError(f'Invalid generated signal: {base} {suffix}')
+            sf.write(args.output/f'{base}_{suffix}.wav',signal,sr,subtype='PCM_16')
+            counts[suffix]=counts.get(suffix,0)+1
+    print('Generated counts:',counts,'total:',sum(counts.values()))
 
-all_wav_files = []
-for root, dirs, files in os.walk(INPUT_DIR):
-    for file in files:
-        if file.endswith(".wav"):
-            all_wav_files.append(os.path.join(root, file))
-
-if not all_wav_files:
-    print(f"Помилка: Не знайдено жодного .wav файлу у папці {INPUT_DIR}.")
-else:
-    print(f"Знайдено {len(all_wav_files)} оригінальних файлів. Генеруємо...")
-
-for i, file_path in enumerate(all_wav_files):
-    speaker_folder = os.path.basename(os.path.dirname(file_path))
-    filename_clean = os.path.splitext(os.path.basename(file_path))[0]
-
-    if "_" in filename_clean:
-        base_name = filename_clean
-    else:
-        base_name = f"{speaker_folder}_{filename_clean}"
-
-    y, sr = librosa.load(file_path, sr=16000)
-
-    sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_orig.wav"), y, sr)
-
-    y_pitch_up = librosa.effects.pitch_shift(y, sr=sr, n_steps=2)
-    sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_pitchup.wav"), y_pitch_up, sr)
-
-    y_pitch_down = librosa.effects.pitch_shift(y, sr=sr, n_steps=-2)
-    sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_pitchdown.wav"), y_pitch_down, sr)
-
-    y_noisy = add_noise(y, noise_factor=0.005)
-    sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_noisy.wav"), y_noisy, sr)
-
-    duration = librosa.get_duration(y=y, sr=sr)
-    if duration > 0.25:  # Трохи збільшили базовий поріг
-        try:
-            y_fast = librosa.effects.time_stretch(y, rate=1.15)
-            sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_fast.wav"), y_fast, sr)
-
-            y_slow = librosa.effects.time_stretch(y, rate=0.85)
-            sf.write(os.path.join(OUTPUT_DIR, f"{base_name}_slow.wav"), y_slow, sr)
-        except Exception:
-            # Якщо librosa падає на специфічному файлі, просто додаємо шум
-            y_very_noisy = add_noise(y, noise_factor=0.01)
-            sf.write(
-                os.path.join(OUTPUT_DIR, f"{base_name}_verynoisy.wav"), y_very_noisy, sr
-            )
-    else:
-        y_very_noisy = add_noise(y, noise_factor=0.01)
-        sf.write(
-            os.path.join(OUTPUT_DIR, f"{base_name}_verynoisy.wav"), y_very_noisy, sr
-        )
-
-    if (i + 1) % 10 == 0:
-        print(f"Оброблено {i + 1} / {len(all_wav_files)} файлів...")
-
-print(f"\nАугментацію завершено! Перевірте папку {OUTPUT_DIR}.")
+if __name__=='__main__':
+    main()

@@ -1,25 +1,24 @@
-import os
+"""Copy reference recordings to a NEW directory; select only originals.
+Use --speaker to select a preferred (local) speaker ID; no personal names in code.
+"""
+import argparse
 import shutil
+from pathlib import Path
+from dataset_utils import PROJECT_ROOT, scan_dataset
 
-SRC_DIR = "dataset_augmented"
-DST_DIR = os.path.join("assets", "phonemes")
-os.makedirs(DST_DIR, exist_ok=True)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--data-dir',type=Path,default=PROJECT_ROOT/'dataset_augmented')
+    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--speaker',action='append',default=[])
+    args=p.parse_args()
+    priority={s.lower():i for i,s in enumerate(args.speaker)}
+    originals=[r for r in scan_dataset(args.data_dir) if r[3]=='orig']
+    found={}
+    for path,speaker,label,_,_ in sorted(originals,key=lambda r:(priority.get(r[1],len(priority)),r[1],r[0].name)):
+        found.setdefault(label,path)
+    args.output.mkdir(parents=True,exist_ok=False)
+    for label,path in found.items(): shutil.copy2(path,args.output/f'{label}.wav')
+    print('Copied:',len(found))
 
-# Пріоритет дикторів для єдиного тембру еталонних звуків
-PREFERRED_SPEAKERS = ["child", "child1", "mother", "mother1"]
-
-found = {}
-if os.path.exists(SRC_DIR):
-    for fname in os.listdir(SRC_DIR):
-        if not fname.endswith(".wav"):
-            continue
-        parts = fname.replace(".wav", "").split("_")
-        if len(parts) >= 3 and parts[2] == "orig":
-            speaker, label = parts[0].lower(), parts[1].lower()
-            if label not in found or speaker in PREFERRED_SPEAKERS[:2]:
-                found[label] = os.path.join(SRC_DIR, fname)
-
-for label, src_path in found.items():
-    shutil.copy2(src_path, os.path.join(DST_DIR, f"{label}.wav"))
-
-print(f"Скопійовано {len(found)} чистих еталонних звуків і складів у '{DST_DIR}'!")
+if __name__=='__main__': main()

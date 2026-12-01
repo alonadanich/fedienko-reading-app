@@ -1,3 +1,7 @@
+import csv
+from pathlib import Path
+from dataset_utils import new_output_dir
+
 import os
 import numpy as np
 import matplotlib.pyplot as plt
@@ -9,22 +13,17 @@ plt.rcParams["font.size"] = 11
 plt.rcParams["axes.edgecolor"] = "#333333"
 plt.rcParams["axes.linewidth"] = 0.8
 
-OUTPUT_DIR = "thesis_charts"
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+OUTPUT_DIR = new_output_dir("thesis_charts")
+DATA = Path(__file__).resolve().parent / "recorded_chart_data.csv"
+with DATA.open(encoding="utf-8", newline="") as f:
+    recorded = list(csv.DictReader(f))
+# Visualization of previously recorded results, NOT a new experiment.
 
 # ==============================================================================
-# РИСУНОК 4.1: Порівняння підходів та шарів Wav2Vec 2.0 (Random Split)
+# РИСУНОК 4.2: Порівняння підходів та шарів Wav2Vec 2.0 (Random Split)
 # ==============================================================================
-labels_4_1 = [
-    "Fine-Tuning\n(3 епохи)",
-    "CNN +\nMean",
-    "Шар 24\n(Mean)",
-    "Шар 24\n(Mean+Std)",
-    "Шари\n12+18+24",
-    "Шар 18\n(Mean)",
-    "Шар 12\n(Mean)"
-]
-scores_4_1 = [39.79, 69.20, 83.51, 85.95, 86.47, 89.27, 91.80]
+labels_4_1 = [r["label"] for r in recorded if r["series"] == "random"]
+scores_4_1 = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "random"]
 colors_4_1 = ["#D9534F", "#8EA9DB", "#5B9BD5", "#5B9BD5", "#5B9BD5", "#4472C4", "#2F5597"]
 
 fig, ax = plt.subplots(figsize=(9, 5), dpi=300)
@@ -49,15 +48,15 @@ for bar in bars:
     )
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_1_wav2vec_layers_benchmark.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_2_wav2vec_layers_benchmark.png"), dpi=300)
 plt.close()
 
 # ==============================================================================
-# РИСУНОК 4.2: Спеціалізація шарів при маршрутизації (Speaker-Independent, GroupKFold)
+# РИСУНОК 4.3: Спеціалізація шарів при маршрутизації (Speaker-Independent, GroupKFold)
 # ==============================================================================
-layers = [8, 12, 16, 20]
-singles_mlp = [81.67, 78.43, 76.52, 75.29]
-pairs_mlp = [61.14, 62.93, 61.17, 59.02]
+layers = [int(r["label"]) for r in recorded if r["series"] == "singles_mlp"]
+singles_mlp = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "singles_mlp"]
+pairs_mlp = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "pairs_mlp"]
 
 fig, ax = plt.subplots(figsize=(8, 4.8), dpi=300)
 ax.plot(layers, singles_mlp, marker="o", linewidth=2.4, markersize=8,
@@ -84,23 +83,14 @@ ax.spines["right"].set_visible(False)
 ax.legend(frameon=True, loc="center right", fontsize=10.5)
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_2_model_routing_layers.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_3_model_routing_layers.png"), dpi=300)
 plt.close()
 
 # ==============================================================================
-# РИСУНОК 4.3: Еволюція Speaker-Independent точності та порівняння моделей
+# ДОДАТКОВИЙ ІСТОРИЧНИЙ ГРАФІК: Еволюція Speaker-Independent точності та порівняння моделей
 # ==============================================================================
-configs_4_3 = [
-    "CatBoost + SMOTETomek (склади)",
-    "Silero VAD + Pitch (+4) + SVM (63 класи)",
-    "Шар 12 + базовий лінійний SVM (63 класи)",
-    "Шар 12 + PCA(512) + SVM RBF (63 класи)",
-    "Шар 12 + Temporal Pooling + MLP (63 класи)",
-    "Шари 12+16 (12288 ознак) + PCA + MLP (склади)",
-    "Фінал Склади: Шар 12 + Temporal + MLP (tanh)",
-    "Фінал Звуки: Шар 8 + Mean + MLP"
-]
-scores_4_3 = [56.96, 59.40, 61.40, 63.40, 63.56, 64.93, 66.04, 81.67]
+configs_4_3 = [r["label"] for r in recorded if r["series"] == "historical_mixed"]
+scores_4_3 = [float(r["accuracy_pct"]) for r in recorded if r["series"] == "historical_mixed"]
 colors_4_3 = [
     "#D9534F", "#ED7D31", "#A5A5A5", "#70AD47",
     "#5B9BD5", "#8FAADC", "#2F5597", "#1E7145"
@@ -112,7 +102,7 @@ bars = ax.barh(y_pos, scores_4_3, color=colors_4_3, height=0.6, zorder=3)
 
 ax.set_yticks(y_pos)
 ax.set_yticklabels(configs_4_3, fontsize=10.5)
-ax.set_xlabel("Чесна точність на незнайомих дикторах (Speaker-Independent), %", fontsize=11.5)
+ax.set_xlabel("Історичні результати, різні протоколи і категорії, %", fontsize=11.5)
 ax.set_xlim(0, 92)
 ax.grid(axis="x", linestyle="--", alpha=0.5, zorder=0)
 ax.spines["top"].set_visible(False)
@@ -131,7 +121,7 @@ for bar in bars:
     )
 
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, "fig_4_3_speaker_independent_benchmark.png"), dpi=300)
+plt.savefig(os.path.join(OUTPUT_DIR, "historical_mixed_benchmark.png"), dpi=300)
 plt.close()
 
-print("Усі 3 графіки успішно збережено у папку 'thesis_charts'!")
+print("Recorded-result charts:", OUTPUT_DIR)
